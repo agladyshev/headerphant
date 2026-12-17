@@ -86,7 +86,8 @@ static inline void pool_pinit(pool_t *const pool, const size_t n,
                               const size_t chunk) {
     size_t header_size;
     size_t buf_len;
-
+    size_t stride;
+    size_t align;
     // Validation
     if (chunk == 0 || n == 0 || does_product_overflow_size(n, chunk)) {
         pool->err = POOL_ERR_IVARG;
@@ -95,20 +96,19 @@ static inline void pool_pinit(pool_t *const pool, const size_t n,
         return;
     }
     // Alignment
-    // Since alignment is not provided as input, using 2^n
-    // alignment should be larger than chunk and larget than header
-
     header_size = sizeof(pool_node);
-    size_t aligned_chunk_size = chunk > header_size ? chunk : header_size;
-    size_t pow2 = 1;
-    while (pow2 <= aligned_chunk_size) {
-        pow2 *=2;
+    align = _Alignof(max_align_t); // 8 or 16
+    stride = chunk > header_size ? chunk : header_size;
+    if (stride > SIZE_MAX - (align - 1)) { // we have enough space to round up to next multiple
+        pool->err = POOL_ERR_IVARG;
+        pool->buf_len = 0;
+        pool->chunk_size = 0;
+        return;
     }
-    aligned_chunk_size = pow2;
-
+    stride = (stride + (align - 1)) & ~(align - 1); // round up to the multiple of align
     // More validation
     if (
-        does_product_overflow_size(n, aligned_chunk_size)) {
+        does_product_overflow_size(n, stride)) {
         pool->err = POOL_ERR_IVARG;
         pool->buf_len = 0;
         pool->chunk_size = 0;
@@ -116,7 +116,7 @@ static inline void pool_pinit(pool_t *const pool, const size_t n,
     }
 
     // Allocation
-    buf_len = n * aligned_chunk_size;
+    buf_len = n * stride;
     pool->buf = malloc(buf_len);
     if (pool->buf == NULL) {
         pool->err = POOL_ERR_ALLOC;
@@ -127,7 +127,7 @@ static inline void pool_pinit(pool_t *const pool, const size_t n,
     }
     pool->err = POOL_ERR_OK;
     pool->buf_len = buf_len;
-    pool->chunk_size = aligned_chunk_size;
+    pool->chunk_size = stride;
     pool->head = NULL;
     pool_free_all(pool);
 }
