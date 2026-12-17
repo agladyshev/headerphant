@@ -4,3 +4,5 @@ build/*
 potholez.sav
 potholez.sav.tmp
 .idea
+tester
+.DS_Store
