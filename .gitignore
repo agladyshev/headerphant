@@ -3,3 +3,4 @@ build/*
 .cache/*
 potholez.sav
 potholez.sav.tmp
+.idea
