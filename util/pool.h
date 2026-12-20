@@ -27,6 +27,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include "helpers.h"
 
 typedef enum {
     POOL_ERR_OK,
@@ -55,10 +56,6 @@ typedef struct pool_s {
     pool_node *head;
 } pool_t;
 
-static inline bool does_product_overflow_size(size_t a, size_t b) {
-    return b != 0 && a > SIZE_MAX / b;
-}
-
 static inline void pool_free_all(pool_t *const pool) {
     size_t count;
     size_t i;
@@ -71,7 +68,6 @@ static inline void pool_free_all(pool_t *const pool) {
         node->next = pool->head;
         pool->head = node;
     }
-
 }
 
 /**
@@ -99,13 +95,15 @@ static inline void pool_pinit(pool_t *const pool, const size_t n,
     header_size = sizeof(pool_node);
     align = _Alignof(max_align_t); // 8 or 16
     stride = chunk > header_size ? chunk : header_size;
-    if (stride > SIZE_MAX - (align - 1)) { // we have enough space to round up to next multiple
+    if (stride > SIZE_MAX - (align - 1)) {
+        // we have enough space to round up to next multiple
         pool->err = POOL_ERR_IVARG;
         pool->buf_len = 0;
         pool->chunk_size = 0;
         return;
     }
-    stride = (stride + (align - 1)) & ~(align - 1); // round up to the multiple of align
+    stride = (stride + (align - 1)) & ~(align - 1);
+    // round up to the multiple of align
     // More validation
     if (
         does_product_overflow_size(n, stride)) {
@@ -208,7 +206,7 @@ static inline void pool_free(pool_t *const pool, void *const ptr) {
         return;
     };
     // Reject a ptr inside a slot
-    if ((((unsigned char *) ptr - pool->buf) % pool->chunk_size) != 0) {
+    if ((((unsigned char *)ptr - pool->buf) % pool->chunk_size) != 0) {
         pool->err = POOL_ERR_NOTFOUND;
         return;
     }
