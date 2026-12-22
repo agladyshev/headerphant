@@ -22,12 +22,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <arm/limits.h>
 
 typedef enum {
-	STRING_ERR_OK,
-	STRING_ERR_ALLOC,
-	STRING_ERR_IVARG,
-	STRING_ERR_NOTFOUND,
+    STRING_ERR_OK,
+    STRING_ERR_ALLOC,
+    STRING_ERR_IVARG,
+    STRING_ERR_NOTFOUND,
 } string_err_e;
 
 /**
@@ -35,21 +36,43 @@ typedef enum {
  * @req
  * - `string_err_e err`: Status of the last call, including `STRING_ERR_OK`.
  */
-typedef struct string_s string_t;
+typedef struct string_s {
+    string_err_e err;
+    size_t capacity;
+    size_t length;
+    char *buf;
+} string_t;
 
 /**
  * @brief Borrow the null-terminated buffer until it is resized or freed.
  * @param[in,out] str String.
  * @return Pointer to the buffer.
  */
-static inline char *string_cstr(string_t *const str);
+static inline char *string_cstr(string_t *const str) {
+    return str->buf;
+}
 
 /**
  * @brief Get the length in bytes, excluding the appended terminator.
  * @param[in,out] str String.
  * @return Byte count.
  */
-static inline size_t string_len(string_t *const str);
+static inline size_t string_len(string_t *const str) {
+    return str->length;
+}
+
+static inline size_t str_len(const char *str) {
+    size_t len;
+
+    if (str == NULL) {
+        return 0;
+    }
+    len = 0;
+    while (str[len] != '\0') {
+        len++;
+    }
+    return len;
+}
 
 /**
  * @brief Read one byte.
@@ -58,7 +81,16 @@ static inline size_t string_len(string_t *const str);
  * @return Byte at i, including the terminator at length.
  * @post If i exceeds the length, return '\0' and set err to STRING_ERR_IVARG.
  */
-static inline char string_get(string_t *const str, const size_t i);
+static inline char string_get(string_t *const str, const size_t i) {
+    if (str == NULL)
+        return '\0';
+    if (i > str->length || str->buf == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return '\0';
+    }
+    str->err = STRING_ERR_OK;
+    return str->buf[i];
+}
 
 /**
  * @brief Replace one byte. Ignore indices at or past the length.
@@ -67,7 +99,17 @@ static inline char string_get(string_t *const str, const size_t i);
  * @param[in] i Zero-based index.
  * @post err is STRING_ERR_IVARG if i is at or past the length.
  */
-static inline void string_set(string_t *const str, const char c, const size_t i);
+static inline void
+string_set(string_t *const str, const char c, const size_t i) {
+    if (str == NULL)
+        return;
+    if (i >= str->length) {
+        str->err = STRING_ERR_IVARG;
+        return;
+    }
+    str->err = STRING_ERR_OK;
+    str->buf[i] = c;
+}
 
 /**
  * @brief Find the first matching byte at or after from, excluding the appended terminator.
@@ -78,7 +120,27 @@ static inline void string_set(string_t *const str, const char c, const size_t i)
  * @post err is STRING_ERR_OK on a match or STRING_ERR_NOTFOUND if no byte matches.
  * @post err is STRING_ERR_IVARG if from exceeds the length.
  */
-static inline size_t string_chr(string_t *const str, const char c, const size_t from);
+static inline size_t string_chr(string_t *const str, const char c,
+                                const size_t from) {
+    size_t i;
+    if (str == NULL)
+        return 0;
+    if (from > str->length) {
+        str->err = STRING_ERR_IVARG;
+        return 0;
+    }
+    if (str->err != STRING_ERR_OK) {
+        return 0;
+    }
+    for (i = from; i < str->length; i++) {
+        if (str->buf[i] == c) {
+            str->err = STRING_ERR_OK;
+            return i;
+        }
+    }
+    str->err = STRING_ERR_NOTFOUND;
+    return 0;
+}
 
 /**
  * @brief Find the last matching byte at or after from, excluding the appended terminator.
@@ -89,7 +151,28 @@ static inline size_t string_chr(string_t *const str, const char c, const size_t 
  * @post err is STRING_ERR_OK on a match or STRING_ERR_NOTFOUND if no byte matches.
  * @post err is STRING_ERR_IVARG if from exceeds the length.
  */
-static inline size_t string_rchr(string_t *const str, const char c, const size_t from);
+static inline size_t string_rchr(string_t *const str, const char c,
+                                 const size_t from) {
+    size_t i;
+    if (str == NULL)
+        return 0;
+    if (from > str->length) {
+        str->err = STRING_ERR_IVARG;
+        return 0;
+    }
+    if (str->length < 1) {
+        str->err = STRING_ERR_NOTFOUND;
+        return 0;
+    }
+    for (i = from; i < str->length; i++) {
+        if (str->buf[str->length - 1 - i] == c) {
+            str->err = STRING_ERR_OK;
+            return str->length - 1 - i;
+        }
+    }
+    str->err = STRING_ERR_NOTFOUND;
+    return 0;
+}
 
 /**
  * @brief Find the first substring match at or after from.
@@ -100,7 +183,32 @@ static inline size_t string_rchr(string_t *const str, const char c, const size_t
  * @post err is STRING_ERR_OK on a match or STRING_ERR_NOTFOUND if no substring matches.
  * @post err is STRING_ERR_IVARG if from exceeds the length or sstr is empty.
  */
-static inline size_t string_string(string_t *const str, const string_t *const sstr, const size_t from);
+static inline size_t string_string(string_t *const str,
+                                   const string_t *const sstr,
+                                   const size_t from) {
+    size_t i;
+    size_t j;
+
+    if (str == NULL)
+        return 0;
+    if (sstr == NULL || sstr->length == 0 || from > str->length || sstr->length
+        > str->length || sstr->buf == NULL || str->buf == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return 0;
+    }
+    for (i = from; i < 1 + str->length - sstr->length; i++) {
+        j = 0;
+        while (j < sstr->length && str->buf[i] == sstr->buf[j]) {
+            j++;
+        }
+        if (j == sstr->length) {
+            str->err = STRING_ERR_OK;
+            return i;
+        }
+    }
+    str->err = STRING_ERR_NOTFOUND;
+    return 0;
+}
 
 /**
  * @brief Count leading bytes that do not occur in reject.
@@ -109,7 +217,27 @@ static inline size_t string_string(string_t *const str, const string_t *const ss
  * @return Prefix length, or the full string length if no byte matches.
  * @post str->err is STRING_ERR_OK.
  */
-static inline size_t string_cspn(string_t *const str, const string_t *const reject);
+static inline size_t string_cspn(string_t *const str,
+                                 const string_t *const reject) {
+    bool reject_set[UCHAR_MAX + 1]; // can be improved to use bit-based storage
+    size_t i;
+
+    if (str == NULL)
+        return 0;
+    if (str->buf == NULL || reject == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return 0;
+    }
+
+    memset(reject_set, 0, sizeof reject_set);
+    for (i = 0; i < reject->length; i++) {
+        reject_set[(unsigned char)reject->buf[i]] = true;
+    }
+
+    for (i = 0; i < str->length && reject_set[(unsigned char)str->buf[i]]; i++);
+    str->err = STRING_ERR_OK;
+    return i;
+}
 
 /**
  * @brief Initialize a string in caller-provided storage by copying a null-terminated source.
@@ -117,21 +245,75 @@ static inline size_t string_cspn(string_t *const str, const string_t *const reje
  * @param[in] cstr Source string.
  * @post err is STRING_ERR_ALLOC if the buffer cannot be allocated.
  */
-static inline void string_pinit(string_t *const str, const char *const cstr);
+static inline void string_pinit(string_t *const str, const char *const cstr) {
+    size_t i;
+    if (str == NULL)
+        return;
+    if (cstr == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return;
+    };
+    str->length = str_len(cstr);
+    str->capacity = str->length + 1;
+    str->err = STRING_ERR_OK;
+    str->buf = malloc(str->capacity);
+    if (str->buf == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        return;
+    }
+    for (i = 0; i < str->capacity; i++) {
+        str->buf[i] = cstr[i];
+    }
+}
 
 /**
  * @brief Create a string by copying a null-terminated source.
  * @param[in] cstr Source string.
  * @return String with status from string_pinit, or NULL if the object cannot be allocated.
  */
-static inline string_t *string_init(const char *const cstr);
+static inline string_t *string_init(const char *const cstr) {
+    string_t *str = malloc(sizeof(string_t));
+    if (str == NULL)
+        return NULL;
+    string_pinit(str, cstr);
+    return str;
+}
 
 /**
  * @brief Make an independent copy of the text up to its first null.
  * @param[in,out] str Source string.
  * @return Caller-owned copy with status from string_init, or NULL if the object cannot be allocated.
  */
-static inline string_t *string_dup(string_t *const str);
+static inline string_t *string_dup(string_t *const str) {
+    size_t i;
+    size_t s_len;
+    string_t *new_str;
+
+    if (str == NULL) {
+        return NULL;
+    }
+    new_str = malloc(sizeof(string_t));
+    if (new_str == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        return NULL;
+    }
+    s_len = str_len(str->buf);
+    new_str->buf = malloc(s_len + 1);
+    if (new_str->buf == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        free(new_str);
+        return NULL;
+    }
+    str->err = STRING_ERR_OK;
+    new_str->err = STRING_ERR_OK;
+    new_str->length = s_len;
+    new_str->capacity = s_len + 1;
+    for (i = 0; i < s_len; i++) {
+        new_str->buf[i] = str->buf[i];
+    }
+    new_str->buf[i] = '\0';
+    return new_str;
+}
 
 /**
  * @brief Copy len bytes, including embedded nulls, then append a terminator.
@@ -139,14 +321,54 @@ static inline string_t *string_dup(string_t *const str);
  * @param[in] len Byte count.
  * @return String with err set, or NULL if the object cannot be allocated.
  */
-static inline string_t *string_from_mem(const uint8_t *const mem, const size_t len);
+static inline string_t *string_from_mem(const uint8_t *const mem,
+                                        const size_t len) {
+    size_t i;
+    string_t *new_str;
+
+    if (mem == NULL) {
+        return NULL;
+    }
+    new_str = malloc(sizeof(string_t));
+    if (new_str == NULL) {
+        return NULL;
+    }
+    new_str->buf = malloc(len + 1);
+    if (new_str->buf == NULL) {
+        free(new_str);
+        return NULL;
+    }
+    new_str->err = STRING_ERR_OK;
+    new_str->length = len;
+    new_str->capacity = len + 1;
+    for (i = 0; i < len; i++) {
+        new_str->buf[i] = (char)mem[i];
+    }
+    new_str->buf[i] = '\0';
+    return new_str;
+}
 
 /**
  * @brief Free the string buffer.
  * @param[in,out] str String (including a zero-initialized or reset string) or NULL.
  * @param[in] free_self Free the object if true. Otherwise reset it for reuse or repeated destruction.
  */
-static inline void string_destroy(string_t *const str, const bool free_self);
+static inline void string_destroy(string_t *const str, const bool free_self) {
+    if (str == NULL) {
+        return;
+    }
+    if (str->buf != NULL) {
+        free(str->buf);
+    }
+    if (free_self) {
+        free(str);
+    } else {
+        str->err = STRING_ERR_OK;
+        str->buf = NULL;
+        str->length = 0;
+        str->capacity = 0;
+    }
+}
 
 /**
  * @brief Release the buffers in a contiguous array of strings.
@@ -155,7 +377,22 @@ static inline void string_destroy(string_t *const str, const bool free_self);
  * @param[in] free_self True for split results and CSV rows, false for caller-provided storage.
  * @post If free_self is false, reset every field so the whole array can be destroyed again.
  */
-static inline void string_fields_destroy(string_t *const fields, const size_t len, const bool free_self);
+static inline void string_fields_destroy(string_t *const fields,
+                                         const size_t len,
+                                         const bool free_self) {
+    size_t i;
+
+    if (fields == NULL)
+        return;
+
+    for (i = 0; i < len; i++) {
+        string_t *str = (string_t *)fields + i;
+        string_destroy(str, free_self);
+    }
+    if (free_self) {
+        free(fields);
+    }
+}
 
 /**
  * @brief Destroy strings stored through an array of pointers.
@@ -165,7 +402,21 @@ static inline void string_fields_destroy(string_t *const fields, const size_t le
  * @param[in] free_self Free the pointer array itself if true.
  */
 static inline void string_array_destroy(string_t **const arr, const size_t len,
-	const bool free_members, const bool free_self);
+                                        const bool free_members,
+                                        const bool free_self) {
+    size_t i;
+
+    if (arr == NULL)
+        return;
+
+    for (i = 0; i < len; i++) {
+        string_t *str = arr[i];
+        string_destroy(str, free_members);
+    }
+    if (free_self) {
+        free(arr);
+    }
+}
 
 /**
  * @brief Replace the contents with a copy of a null-terminated source.
@@ -173,7 +424,36 @@ static inline void string_array_destroy(string_t **const arr, const size_t len,
  * @param[in] cstr Source string, possibly a suffix of the destination.
  * @post On allocation failure, preserve the contents and set err to STRING_ERR_ALLOC.
  */
-static inline void string_from_cstr(string_t *const str, const char *const cstr);
+static inline void
+string_from_cstr(string_t *const str, const char *const cstr) {
+    size_t i;
+    size_t len;
+    char *new_buf;
+    char *old_buf;
+
+    if (str == NULL) {
+        return;
+    }
+    if (cstr == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return;
+    }
+    len = str_len(cstr);
+    new_buf = malloc(len + 1);
+    if (new_buf == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        return;
+    }
+    old_buf = str->buf;
+    str->err = STRING_ERR_OK;
+    str->length = len;
+    str->capacity = str->length + 1;
+    str->buf = new_buf;
+    for (i = 0; i < str->capacity; i++) {
+        str->buf[i] = cstr[i];
+    }
+    free(old_buf);
+}
 
 /**
  * @brief Copy the source up to its first null, replacing the destination.
@@ -181,7 +461,41 @@ static inline void string_from_cstr(string_t *const str, const char *const cstr)
  * @param[in] src Source string, possibly the destination itself.
  * @post dest->err is STRING_ERR_ALLOC on allocation failure.
  */
-static inline void string_cpy(string_t *const dest, const string_t *const src);
+static inline void string_cpy(string_t *const dest, const string_t *const src) {
+    size_t i;
+    size_t len;
+    char *new_buf;
+    char *old_buf;
+    char *cstr;
+
+    if (dest == NULL) {
+        return;
+    }
+    if (src == NULL || src->err != STRING_ERR_OK) {
+        dest->err = STRING_ERR_IVARG;
+        return;
+    }
+    cstr = src->buf;
+    if (cstr == NULL) {
+        dest->err = STRING_ERR_IVARG;
+        return;
+    }
+    len = str_len(cstr);
+    new_buf = malloc(len + 1);
+    if (new_buf == NULL) {
+        dest->err = STRING_ERR_ALLOC;
+        return;
+    }
+    old_buf = dest->buf;
+    dest->err = STRING_ERR_OK;
+    dest->length = len;
+    dest->capacity = dest->length + 1;
+    dest->buf = new_buf;
+    for (i = 0; i < dest->capacity; i++) {
+        dest->buf[i] = cstr[i];
+    }
+    free(old_buf);
+}
 
 /**
  * @brief Compare all content bytes in unsigned order. A proper prefix sorts first.
@@ -189,7 +503,26 @@ static inline void string_cpy(string_t *const dest, const string_t *const src);
  * @param[in] str2 Right string.
  * @return Negative, zero or positive if str1 is less than, equal to or greater than str2.
  */
-static inline int string_cmp(string_t *const str1, const string_t *const str2);
+static inline int string_cmp(string_t *const str1, const string_t *const str2) {
+    size_t i;
+    size_t len1 = str1->length;
+    size_t len2 = str2->length;
+    unsigned char c1;
+    unsigned char c2;
+
+    for (i = 0; i < len1 && i < len2; i++) {
+        c1 = (unsigned char)str1->buf[i];
+        c2 = (unsigned char)str2->buf[i];
+        if (c1 != c2) {
+            return c1 > c2 ? 1 : -1;
+        }
+    }
+
+    if (len1 == len2) {
+        return 0;
+    }
+    return len1 > len2 ? 1 : -1;
+}
 
 /**
  * @brief Initialize a concatenation in caller-provided storage.
@@ -198,7 +531,8 @@ static inline int string_cmp(string_t *const str1, const string_t *const str2);
  * @param[in] str2 Second string.
  * @post Copy all bytes including embedded nulls. On failure set dest->err to STRING_ERR_ALLOC.
  */
-static inline void string_pcat(string_t *const dest, const string_t *const str1, const string_t *const str2);
+static inline void string_pcat(string_t *const dest, const string_t *const str1,
+                               const string_t *const str2);
 
 /**
  * @brief Concatenate two strings without changing their contents.
@@ -207,7 +541,8 @@ static inline void string_pcat(string_t *const dest, const string_t *const str1,
  * @return String with err set, or NULL if the object cannot be allocated.
  * @post str1->err is STRING_ERR_ALLOC on allocation failure.
  */
-static inline string_t *string_cat(string_t *const str1, const string_t *const str2);
+static inline string_t *string_cat(string_t *const str1,
+                                   const string_t *const str2);
 
 /**
  * @brief Initialize a joined string in caller-provided storage.
@@ -217,8 +552,9 @@ static inline string_t *string_cat(string_t *const str1, const string_t *const s
  * @param[in] by Separator inserted between adjacent strings.
  * @post Copy all bytes including embedded nulls. On failure set dest->err to STRING_ERR_ALLOC.
  */
-static inline void string_pjoin(string_t *const dest, const string_t *const strs, const size_t n,
-	const string_t *const by);
+static inline void string_pjoin(string_t *const dest,
+                                const string_t *const strs, const size_t n,
+                                const string_t *const by);
 
 /**
  * @brief Join strings in order with a separator between adjacent entries only.
@@ -229,7 +565,8 @@ static inline void string_pjoin(string_t *const dest, const string_t *const strs
  * @post Copy all content bytes, including embedded nulls. On buffer allocation
  * failure the returned string has err set to STRING_ERR_ALLOC.
  */
-static inline string_t *string_join(const string_t *const strs, const size_t n, const string_t *const by);
+static inline string_t *string_join(const string_t *const strs, const size_t n,
+                                    const string_t *const by);
 
 /**
  * @brief Split from the given byte offset, preserving empty fields.
@@ -242,7 +579,8 @@ static inline string_t *string_join(const string_t *const strs, const size_t n, 
  * @post Starting at the end yields one empty field. Starting past it sets STRING_ERR_IVARG.
  * @post err is STRING_ERR_ALLOC on allocation failure.
  */
-static inline string_t *string_ctoken(string_t *const str, const char token, const size_t from, size_t *const len);
+static inline string_t *string_ctoken(string_t *const str, const char token,
+                                      const size_t from, size_t *const len);
 
 /**
  * @brief Split on complete, non-overlapping delimiters and preserve empty fields.
@@ -256,5 +594,6 @@ static inline string_t *string_ctoken(string_t *const str, const char token, con
  * past the end sets STRING_ERR_IVARG.
  * @post err is STRING_ERR_ALLOC on allocation failure.
  */
-static inline string_t *string_stoken(string_t *const str, const string_t *const token,
-	const size_t from, size_t *const len);
+static inline string_t *string_stoken(string_t *const str,
+                                      const string_t *const token,
+                                      const size_t from, size_t *const len);
