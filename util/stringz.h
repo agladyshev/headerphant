@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include "helpers.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -129,9 +131,6 @@ static inline size_t string_chr(string_t *const str, const char c,
         str->err = STRING_ERR_IVARG;
         return 0;
     }
-    if (str->err != STRING_ERR_OK) {
-        return 0;
-    }
     for (i = from; i < str->length; i++) {
         if (str->buf[i] == c) {
             str->err = STRING_ERR_OK;
@@ -164,7 +163,7 @@ static inline size_t string_rchr(string_t *const str, const char c,
         str->err = STRING_ERR_NOTFOUND;
         return 0;
     }
-    for (i = from; i < str->length; i++) {
+    for (i = 0; i < str->length - from; i++) {
         if (str->buf[str->length - 1 - i] == c) {
             str->err = STRING_ERR_OK;
             return str->length - 1 - i;
@@ -198,7 +197,7 @@ static inline size_t string_string(string_t *const str,
     }
     for (i = from; i < 1 + str->length - sstr->length; i++) {
         j = 0;
-        while (j < sstr->length && str->buf[i] == sstr->buf[j]) {
+        while (j < sstr->length && str->buf[i + j] == sstr->buf[j]) {
             j++;
         }
         if (j == sstr->length) {
@@ -231,10 +230,11 @@ static inline size_t string_cspn(string_t *const str,
 
     memset(reject_set, 0, sizeof reject_set);
     for (i = 0; i < reject->length; i++) {
-        reject_set[(unsigned char)reject->buf[i]] = true;
+        reject_set[(unsigned char)(reject->buf[i])] = true;
     }
 
-    for (i = 0; i < str->length && reject_set[(unsigned char)str->buf[i]]; i++);
+    for (i = 0; i < str->length && !reject_set[(unsigned char)str->buf[i]]; i
+         ++);
     str->err = STRING_ERR_OK;
     return i;
 }
@@ -387,7 +387,7 @@ static inline void string_fields_destroy(string_t *const fields,
 
     for (i = 0; i < len; i++) {
         string_t *str = (string_t *)fields + i;
-        string_destroy(str, free_self);
+        string_destroy(str, false);
     }
     if (free_self) {
         free(fields);
@@ -532,7 +532,30 @@ static inline int string_cmp(string_t *const str1, const string_t *const str2) {
  * @post Copy all bytes including embedded nulls. On failure set dest->err to STRING_ERR_ALLOC.
  */
 static inline void string_pcat(string_t *const dest, const string_t *const str1,
-                               const string_t *const str2);
+                               const string_t *const str2) {
+    size_t i;
+    if (dest == NULL)
+        return;
+    if (str1 == NULL || str2 == NULL || str1->buf == NULL || str2->buf ==
+        NULL) {
+        dest->err = STRING_ERR_IVARG;
+        return;
+    }
+    dest->length = str1->length + str2->length;
+    dest->capacity = dest->length + 1;
+    dest->err = STRING_ERR_OK;
+    dest->buf = malloc(str1->length + str2->capacity);
+    if (dest->buf == NULL) {
+        dest->err = STRING_ERR_IVARG;
+        return;
+    }
+    for (i = 0; i < str1->length; i++) {
+        dest->buf[i] = str1->buf[i];
+    }
+    for (i = 0; i < str2->capacity; i++) {
+        dest->buf[i + str1->length] = str2->buf[i];
+    }
+}
 
 /**
  * @brief Concatenate two strings without changing their contents.
@@ -542,7 +565,24 @@ static inline void string_pcat(string_t *const dest, const string_t *const str1,
  * @post str1->err is STRING_ERR_ALLOC on allocation failure.
  */
 static inline string_t *string_cat(string_t *const str1,
-                                   const string_t *const str2);
+                                   const string_t *const str2) {
+    string_t *dest = malloc(sizeof(string_t));
+    if (dest == NULL) {
+        str1->err = STRING_ERR_ALLOC;
+        return NULL;
+    }
+    dest->buf = NULL;
+    dest->err = STRING_ERR_OK;
+    dest->length = 0;
+    dest->capacity = 0;
+    string_pcat(dest, str1, str2);
+    if (dest->err != STRING_ERR_OK) {
+        str1->err = dest->err;
+        string_destroy(dest, true);
+        return NULL;
+    }
+    return dest;
+}
 
 /**
  * @brief Initialize a joined string in caller-provided storage.
@@ -554,7 +594,61 @@ static inline string_t *string_cat(string_t *const str1,
  */
 static inline void string_pjoin(string_t *const dest,
                                 const string_t *const strs, const size_t n,
-                                const string_t *const by);
+                                const string_t *const by) {
+    size_t i;
+    size_t j;
+    size_t k;
+    size_t bys_len;
+    size_t strs_len;
+
+    if (dest == NULL)
+        return;
+    if (by == NULL) {
+        dest->err = STRING_ERR_IVARG;
+        return;
+    }
+
+    strs_len = 0;
+    bys_len = 0;
+    for (i = 0; i < n; i++) {
+        if (does_sum_overflow_size(strs_len, strs[i].length) ||
+            does_sum_overflow_size(bys_len, by->length)) {
+            dest->err = STRING_ERR_ALLOC;
+            return;
+        }
+        strs_len += strs[i].length;
+        if (i + 1 < n)
+            bys_len += by->length;
+    }
+    if (does_sum_overflow_size(strs_len, bys_len + 1)) {
+        dest->err = STRING_ERR_ALLOC;
+        return;
+    }
+    dest->buf = malloc(strs_len + bys_len + 1);
+    if (dest->buf == NULL) {
+        dest->err = STRING_ERR_ALLOC;
+        return;
+    }
+    k = 0;
+    for (i = 0; i < n; i++) {
+        // check each str buf for NULL?
+        string_t str = strs[i];
+        for (j = 0; j < str.length; j++) {
+            dest->buf[k] = str.buf[j];
+            k++;
+        }
+        if (i + 1 < n) {
+            for (j = 0; j < by->length; j++) {
+                dest->buf[k] = by->buf[j]; //invalid write
+                k++;
+            }
+        }
+    }
+    dest->length = strs_len + bys_len;
+    dest->capacity = strs_len + bys_len + 1;
+    dest->err = STRING_ERR_OK;
+    dest->buf[k] = '\0'; // bad write
+}
 
 /**
  * @brief Join strings in order with a separator between adjacent entries only.
@@ -566,7 +660,21 @@ static inline void string_pjoin(string_t *const dest,
  * failure the returned string has err set to STRING_ERR_ALLOC.
  */
 static inline string_t *string_join(const string_t *const strs, const size_t n,
-                                    const string_t *const by);
+                                    const string_t *const by) {
+    string_t *dest = malloc(sizeof(string_t));
+    if (dest == NULL) {
+        return NULL;
+    }
+    dest->buf = NULL;
+    dest->err = STRING_ERR_OK;
+    dest->length = 0;
+    dest->capacity = 0;
+    string_pjoin(dest, strs, n, by);
+    if (dest->err != STRING_ERR_OK) {
+        dest->err = dest->err;
+    }
+    return dest;
+}
 
 /**
  * @brief Split from the given byte offset, preserving empty fields.
@@ -580,7 +688,73 @@ static inline string_t *string_join(const string_t *const strs, const size_t n,
  * @post err is STRING_ERR_ALLOC on allocation failure.
  */
 static inline string_t *string_ctoken(string_t *const str, const char token,
-                                      const size_t from, size_t *const len);
+                                      const size_t from, size_t *const len) {
+    size_t i;
+    size_t field_i;
+    size_t field_len;
+
+    if (from > str->length) {
+        str->err = STRING_ERR_IVARG;
+        *len = 0;
+        return NULL;
+    }
+
+    *len = 1; // for starting at the end
+    for (i = from; i < str->length; i++) {
+        if (str->buf[i] == token) {
+            *len += 1;
+        }
+    }
+
+    string_t *fields = malloc(*len * sizeof(string_t));
+    if (fields == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        *len = 0;
+        return NULL;
+    }
+    memset(fields, 0, *len * sizeof(string_t));
+
+    field_i = 0;
+    field_len = 0;
+    for (i = from; i < str->length; i++) {
+        if (str->buf[i] == token) {
+            // allocate
+            fields[field_i].buf = malloc(field_len + 1);
+            if (fields[field_i].buf == NULL && field_len != 0) {
+                str->err = STRING_ERR_ALLOC;
+                string_fields_destroy(fields, *len, true);
+                // hopefully memset to 0 prevents possible initialized errors
+                *len = 0;
+                return NULL;
+            }
+            memmove(fields[field_i].buf, &str->buf[i - field_len], field_len);
+            fields[field_i].buf[field_len] = '\0';
+            fields[field_i].length = field_len;
+            fields[field_i].capacity = field_len + 1;
+            //
+            field_i += 1;
+            field_len = 0;
+        } else {
+            field_len += 1;
+        }
+    }
+    // allocate last (even if empty)
+    fields[field_i].buf = malloc(field_len + 1);
+    if (fields[field_i].buf == NULL && field_len != 0) {
+        str->err = STRING_ERR_ALLOC;
+        string_fields_destroy(fields, *len, true);
+        // hopefully memset to 0 prevents possible initialized errors
+        *len = 0;
+        return NULL;
+    }
+    memmove(fields[field_i].buf, &str->buf[i - field_len], field_len);
+    fields[field_i].buf[field_len] = '\0';
+    fields[field_i].length = field_len;
+    fields[field_i].capacity = field_len + 1;
+    //
+    str->err = STRING_ERR_OK;
+    return fields;
+}
 
 /**
  * @brief Split on complete, non-overlapping delimiters and preserve empty fields.
@@ -596,4 +770,78 @@ static inline string_t *string_ctoken(string_t *const str, const char token,
  */
 static inline string_t *string_stoken(string_t *const str,
                                       const string_t *const token,
-                                      const size_t from, size_t *const len);
+                                      const size_t from, size_t *const len) {
+    size_t i;
+    size_t field_i;
+    size_t field_len;
+    size_t field_start;
+
+    if (from > str->length) {
+        str->err = STRING_ERR_IVARG;
+        *len = 0;
+        return NULL;
+    }
+
+    i = string_string(str, token, from);
+    if (str->err == STRING_ERR_IVARG) {
+        str->err = STRING_ERR_IVARG;
+        *len = 0;
+        return NULL;
+    }
+    *len = 1;
+    while (str->err != STRING_ERR_NOTFOUND) {
+        *len += 1;
+        i = string_string(str, token, i + token->length);
+    }
+    str->err = STRING_ERR_OK;
+    string_t *fields = malloc(*len * sizeof(string_t));
+    if (fields == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        *len = 0;
+        return NULL;
+    }
+    memset(fields, 0, *len * sizeof(string_t));
+
+    field_i = 0;
+    field_start = from;
+
+    i = string_string(str, token, from);
+    while (str->err != STRING_ERR_NOTFOUND) {
+        // allocate
+        field_len = i - field_start;
+        fields[field_i].buf = malloc(field_len + 1);
+        if (fields[field_i].buf == NULL && field_len != 0) {
+            str->err = STRING_ERR_ALLOC;
+            string_fields_destroy(fields, *len, true);
+            // hopefully memset to 0 prevents possible initialized errors
+            *len = 0;
+            return NULL;
+        }
+        memmove(fields[field_i].buf, &str->buf[field_start], field_len);
+        fields[field_i].buf[field_len] = '\0';
+        fields[field_i].length = field_len;
+        fields[field_i].capacity = field_len + 1;
+        // increment loop:
+        field_i += 1;
+        field_start = i + token->length;
+        i = string_string(str, token, i + token->length);
+    }
+    str->err = STRING_ERR_OK;
+    // allocate last (even if empty)
+    field_len = str->length - field_start;
+    fields[field_i].buf = malloc(field_len + 1);
+    if (fields[field_i].buf == NULL && field_len != 0) {
+        str->err = STRING_ERR_ALLOC;
+        string_fields_destroy(fields, *len, true);
+        // hopefully memset to 0 prevents possible initialized errors
+        *len = 0;
+        return NULL;
+    }
+    memmove(fields[field_i].buf, &str->buf[field_start], field_len);
+    fields[field_i].buf[field_len] = '\0';
+    fields[field_i].length = field_len;
+    fields[field_i].capacity = field_len + 1;
+    //
+    str->err = STRING_ERR_OK;
+    return fields;
+}

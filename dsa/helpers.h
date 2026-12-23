@@ -7,6 +7,10 @@
 
 #include <stdbool.h>
 
+static inline bool does_sum_overflow_size(size_t a, size_t b) {
+    return b != 0 && a > SIZE_MAX - b;
+}
+
 static inline bool does_product_overflow_size(size_t a, size_t b) {
     return b != 0 && a > SIZE_MAX / b;
 }
