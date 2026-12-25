@@ -1,7 +1,7 @@
 CFLAGS = -std=gnu11 -Wall -Wextra -Wno-unused-parameter -pedantic -g -Idsa -Iutil -Inet
 CXXSTD = -std=c++17
 CXXFLAGS = $(CXXSTD) -Wall -Wextra -pedantic -g
-BENCH_FLAGS = -O2 -Iperfo/c
+BENCH_FLAGS = -O2 -Iperfo/c -MMD -MP
 GO = go
 
 .PHONY: all test bench potholez
@@ -70,28 +70,30 @@ build/test_vector: tests/test_vector.c dsa/vector.h | build
 
 # C benchmarks
 
-build/bench_main.o: perfo/c/bench_main_linux.c perfo/c/bench.h | build
+-include $(wildcard build/bench_*.d)
+
+build/bench_main.o: perfo/c/bench_main_linux.c perfo/c/bench.h Makefile | build
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) -c perfo/c/bench_main_linux.c -o build/bench_main.o
 
 build/bench_arena: perfo/c/bench_arena.c util/arena.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_arena.c build/bench_main.o -o build/bench_arena
 
-build/bench_csv: perfo/c/bench_csv.c util/csv.h util/filez.h util/stringz.h build/bench_main.o
+build/bench_csv: perfo/c/bench_csv.c util/csv.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_csv.c build/bench_main.o -o build/bench_csv
 
 build/bench_fifo: perfo/c/bench_fifo.c dsa/fifo.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_fifo.c build/bench_main.o -o build/bench_fifo
 
-build/bench_filez: perfo/c/bench_filez.c util/filez.h util/stringz.h build/bench_main.o
+build/bench_filez: perfo/c/bench_filez.c util/filez.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_filez.c build/bench_main.o -o build/bench_filez
 
-build/bench_hashmap: perfo/c/bench_hashmap.c dsa/hashmap.h util/stringz.h build/bench_main.o
+build/bench_hashmap: perfo/c/bench_hashmap.c dsa/hashmap.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_hashmap.c build/bench_main.o -o build/bench_hashmap
 
-build/bench_linkedlist: perfo/c/bench_linkedlist.c dsa/linkedlist.h dsa/fifo.h build/bench_main.o
+build/bench_linkedlist: perfo/c/bench_linkedlist.c dsa/linkedlist.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_linkedlist.c build/bench_main.o -o build/bench_linkedlist
 
-build/bench_pool: perfo/c/bench_pool.c util/pool.h dsa/fifo.h build/bench_main.o
+build/bench_pool: perfo/c/bench_pool.c util/pool.h build/bench_main.o
 	$(CC) $(CFLAGS) $(BENCH_FLAGS) perfo/c/bench_pool.c build/bench_main.o -o build/bench_pool
 
 build/bench_socket: perfo/c/bench_socket.c net/socket.h build/bench_main.o

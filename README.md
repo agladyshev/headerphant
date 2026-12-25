@@ -241,7 +241,7 @@ Cross-language performance workloads: [perfo/README.md](perfo/README.md).
 
 Run `make bench` to see how your results compare with mine on [the same workloads](perfo/README.md#workloads).
 
-Each percentage uses the other language's [median time per operation](perfo/README.md#timing) as the baseline. Under Go, `-25%` means C took 25% less time than Go and `+25%` means 25% more. I ran these using an AMD Ryzen 9 5950X running Linux with GCC 16.2.1 (`-O2`), Go 1.27.4 and Python 3.14.10.
+Each percentage uses the other language's [median time per operation](perfo/README.md#timing) as the baseline. Under Go, `-25%` means C took 25% less time than Go and `+25%` means 25% more. I ran these using an AMD Ryzen 9 5950X running Linux with GCC 16.2.1 (`-O2`), Go 1.27.5 and Python 3.14.10.
 
 **NOTE:** As most experienced programmers know, it is very difficult to make realistic benchmarks between programming languages for various reasons. Take these with a grain of salt, and as a reference for how optimised your individual solution is compared to mine, and not as a "which language is fastest" result.
 
@@ -249,83 +249,83 @@ Each percentage uses the other language's [median time per operation](perfo/READ
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `append`         |   -1.1% |  -29.5% |       - |
-| `append-growing` |  -22.6% |  -82.6% |       - |
-| `get`            |   +4.5% |   -4.0% |  -98.7% |
-| `set`            |   +1.9% |   -6.7% |  -96.9% |
-| `pop`            |  +93.2% |  +70.3% |       - |
+| `append`         |   -1.1% |  -29.2% |       - |
+| `append-growing` |  -22.6% |  -78.6% |       - |
+| `get`            |   +0.6% |   -7.0% |  -98.8% |
+| `set`            |   +0.4% |   -6.2% |  -96.9% |
+| `pop`            |  +85.7% |  +64.4% |       - |
 
 ### `hashmap.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `insert`         |   +9.9% |  +48.1% |       - |
-| `insert-growing` |   -6.8% |  -37.0% |       - |
-| `get-hit`        |  +11.0% |  +49.1% |  -65.5% |
-| `get-miss`       |  +47.3% | +173.4% |  -54.0% |
-| `delete`         |   -6.2% |  +49.6% |   -9.8% |
+| `insert`         |  +10.5% |  +47.3% |       - |
+| `insert-growing` |   -7.2% |  -37.1% |       - |
+| `get-hit`        |   +5.1% |  +42.3% |  -66.9% |
+| `get-miss`       |  +47.7% | +179.7% |  -52.6% |
+| `delete`         |   -7.3% |  +50.1% |  -10.6% |
 
 ### `stringz.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `compare`        |   +1.0% |  -25.0% |  -96.1% |
-| `concat`         |  -11.9% |  -44.9% |  -76.0% |
-| `find-byte`      |  +12.5% |  -23.7% |  -95.7% |
-| `find-substring` |   +8.3% |   -2.0% |  -91.0% |
-| `cspn`           |  -64.1% |  -37.8% |  -96.9% |
-| `split`          |  +62.7% |  +27.3% |  -42.5% |
-| `join`           |  -18.4% |  -46.0% |  -68.6% |
+| `compare`        |  +11.8% |  -28.2% |  -95.4% |
+| `concat`         |   -7.4% |  -51.4% |  -75.7% |
+| `find-byte`      |  +11.2% |  -23.2% |  -95.7% |
+| `find-substring` |   +3.8% |   -1.4% |  -90.7% |
+| `cspn`           |  -65.7% |  -37.0% |  -96.9% |
+| `split`          |  +52.2% |  +42.3% |  -35.4% |
+| `join`           |  -17.4% |  -46.0% |  -65.6% |
 
 ### `fifo.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `push`           |       - |  +30.9% |       - |
-| `push-growing`   |       - |  -70.9% |       - |
-| `pop`            |  +12.4% |  -83.8% |  -97.6% |
+| `push`           |       - |  +25.3% |       - |
+| `push-growing`   |       - |  -60.7% |       - |
+| `pop`            |  +14.7% |  -83.8% |  -97.6% |
 
 ### `linkedlist.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `insert`         |  -56.6% |       - |       - |
-| `search`         |   +2.0% |  -10.3% |       - |
-| `remove`         |  -54.8% |  -14.3% |       - |
+| `insert`         |  -56.0% |       - |       - |
+| `search`         |   -2.7% |  -15.1% |       - |
+| `remove`         |  -55.3% |  -10.2% |       - |
 
 ### `arena.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `allocate`       |  -79.5% |       - |       - |
-| `reset`          |  -28.7% |       - |       - |
+| `allocate`       |  -81.7% |       - |       - |
+| `reset`          |  -24.9% |       - |       - |
 
 ### `pool.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `release`        |  -59.7% |  -70.7% |       - |
-| `reuse`          |  -61.5% |  -73.1% |       - |
+| `release`        |  -59.5% |  -62.4% |       - |
+| `reuse`          |  -61.3% |  -81.1% |       - |
 
 ### `filez.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `read-line`      |  -15.4% |  -34.5% |  -47.5% |
-| `read-all`       |   -4.2% |  -58.3% |  +46.5% |
-| `write`          |  -19.5% |  +10.0% |  -76.8% |
+| `read-line`      |  -16.4% |  -38.7% |  -48.2% |
+| `read-all`       |   -5.4% |  -63.0% |  +45.1% |
+| `write`          |  -18.4% |  +21.0% |  -76.1% |
 
 ### `csv.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `parse`          |       - |  -33.1% |  -64.8% |
-| `serialize`      |       - |  -18.7% |  -68.2% |
+| `parse`          |       - |  -36.5% |  -66.7% |
+| `serialize`      |       - |  -15.8% |  -67.7% |
 
 ### `socket.h`
 
 | Operation        |     C++ |      Go |  Python |
 | ---------------- | ------: | ------: | ------: |
-| `connect`        |       - |  -35.2% |   -0.1% |
-| `latency`        |       - |  -29.3% |  -30.5% |
-| `throughput`     |       - |  -25.1% |  -29.1% |
+| `connect`        |       - |  -35.6% |   +1.6% |
+| `latency`        |       - |  -29.1% |  -30.0% |
+| `throughput`     |       - |  -24.7% |  -29.9% |

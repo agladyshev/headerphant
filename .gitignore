@@ -1,3 +1,5 @@
+*compile_commands.json
+*.clangd
 *vgcore*
 build/*
 .cache/*
