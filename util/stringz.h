@@ -845,3 +845,61 @@ static inline string_t *string_stoken(string_t *const str,
     str->err = STRING_ERR_OK;
     return fields;
 }
+
+static inline string_t *string_zero_of_size(size_t len) {
+    string_t *str = malloc(sizeof(string_t));
+    if (str == NULL)
+        return NULL;
+    if (does_sum_overflow_size(len, 1)) {
+        free(str);
+        return NULL;
+    }
+    str->length = 0;
+    str->capacity = len + 1;
+    str->err = STRING_ERR_OK;
+    str->buf = calloc(str->capacity, 1);
+    if (str->buf == NULL) {
+        free(str);
+        return NULL;
+    }
+    return str;
+}
+
+// if str is uninitialized, initialize and populate with mem contents
+// if str is initialized, realloc string size and append
+// always null-terminate
+static inline void string_append_mem(string_t *const str, uint8_t *const mem,
+                                     size_t size) {
+    size_t new_length, new_capacity;
+    char *new_buf;
+
+    if (str == NULL)
+        return;
+    if (mem == NULL) {
+        str->err = STRING_ERR_IVARG;
+        return;
+    }
+    if (size == 0) {
+        return;
+    }
+    if (does_sum_overflow_size(str->length + 1, size)) {
+        str->err = STRING_ERR_ALLOC;
+        return;
+    }
+    new_length = str->length + size;
+    new_capacity = new_length +1;
+
+    new_buf = realloc(str->buf, new_capacity);
+    if (new_buf == NULL) {
+        str->err = STRING_ERR_ALLOC;
+        return;
+    }
+    if (size > 0) {
+        memcpy(new_buf + str->length, mem, size);
+    }
+    new_buf[new_length] = '\0';
+    str->buf = new_buf;
+    str->length = new_length;
+    str->capacity = new_capacity;
+    str->err = STRING_ERR_OK;
+}
