@@ -494,7 +494,8 @@ static inline void string_cpy(string_t *const dest, const string_t *const src) {
     for (i = 0; i < dest->capacity; i++) {
         dest->buf[i] = cstr[i];
     }
-    free(old_buf);
+    if (old_buf != NULL)
+        free(old_buf);
 }
 
 /**
@@ -887,7 +888,7 @@ static inline void string_append_mem(string_t *const str, uint8_t *const mem,
         return;
     }
     new_length = str->length + size;
-    new_capacity = new_length +1;
+    new_capacity = new_length + 1;
 
     new_buf = realloc(str->buf, new_capacity);
     if (new_buf == NULL) {
@@ -902,4 +903,36 @@ static inline void string_append_mem(string_t *const str, uint8_t *const mem,
     str->length = new_length;
     str->capacity = new_capacity;
     str->err = STRING_ERR_OK;
+}
+
+static inline size_t
+string_fields_add(string_t **fields, size_t len, char *cstr) {
+    string_t *temp;
+    string_t *str;
+
+    if (
+        does_product_overflow_size(sizeof(string_t), len) ||
+        does_sum_overflow_size(sizeof(string_t) * len, sizeof(string_t))) {
+        return 0;
+    }
+    if (*fields == NULL) {
+        temp = malloc(sizeof(string_t));
+    } else {
+        temp = realloc(*fields, (sizeof(string_t)) * (len + 1));
+    }
+    if (temp == NULL) {
+        return 0;
+    }
+    *fields = temp;
+    str = string_init(cstr); // takes null-terminated str, that's fine
+    if (str == NULL || str->err != STRING_ERR_OK) {
+        string_destroy(str, true);
+        return 0;
+    }
+    (*fields)[len].length = str->length;
+    (*fields)[len].err = str->err;
+    (*fields)[len].buf = str->buf;
+    (*fields)[len].capacity = str->capacity;
+    free(str);
+    return len + 1;
 }
